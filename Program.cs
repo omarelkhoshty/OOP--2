@@ -91,5 +91,513 @@
         //---------------------//
 
         #endregion
+
+        #region Question 2
+        //==================== Part 02 : Practical - Smart Delivery Management System ====================// 
+
+        static void Main(string[] args)
+        {
+            string centerName = ReadText("Enter Delivery Center Name: ");
+            DeliveryCenter center = new DeliveryCenter(centerName);
+            Console.WriteLine("\n--- Enter Standard Shipment Data ---");
+            var standardData = ReadShipmentData();
+
+            StandardShipment standard = new StandardShipment(
+                standardData.TrackingCode, standardData.Description, standardData.Weight,
+                standardData.DeliveryFee, standardData.Destination);
+
+            Console.WriteLine("\n--- Enter Express Shipment Data ---");
+            var expressData = ReadShipmentData(standard.TrackingCode);
+            decimal extraFee = ReadDecimal("Extra Fee: ", allowZero: true);
+
+            ExpressShipment express = new ExpressShipment(
+                expressData.TrackingCode, expressData.Description, expressData.Weight,
+                expressData.DeliveryFee, expressData.Destination, extraFee);
+
+
+            Console.WriteLine("\n--- Enter International Shipment Data ---");
+            var internationalData = ReadShipmentData(standard.TrackingCode, express.TrackingCode);
+            string destinationCountry = ReadText("Destination Country: ");
+            decimal customsFee = ReadDecimal("Customs Fee: ", allowZero: true);
+
+            InternationalShipment international = new InternationalShipment(
+                internationalData.TrackingCode, internationalData.Description, internationalData.Weight,
+                internationalData.DeliveryFee, internationalData.Destination, destinationCountry, customsFee);
+
+            Shipment[] newShipments = { standard, express, international };
+
+            Console.WriteLine();
+            foreach (Shipment shipment in newShipments)
+            {
+                if (center.AddShipment(shipment))
+                    Console.WriteLine("Shipment Added Successfully.");
+                else
+                    Console.WriteLine("Delivery center is full, shipment was not added.");
+            }
+
+            center.PrintAllShipments();
+
+
+            bool searchAgain;
+            do
+            {
+                string searchCode = ReadText("\nEnter Tracking Code to Search: ");
+                Shipment? found = center[searchCode];
+
+                if (found != null)
+                {
+                    Console.WriteLine("\nShipment Found:\n");
+                    found.PrintShipment();
+                }
+                else
+                {
+                    Console.WriteLine("\nShipment not found.");
+                }
+
+                searchAgain = AskYesNo("\nDo you want to search for another shipment? (Y/N): ");
+
+            } while (searchAgain);
+
+
+            string removeCode = ReadText("\nEnter Tracking Code to Remove: ");
+
+            if (center.RemoveShipment(removeCode))
+                Console.WriteLine("\nShipment Removed Successfully.");
+            else
+                Console.WriteLine("\nShipment not found, nothing was removed.");
+
+            center.PrintAllShipments("Remaining Shipments");
+        }
+
+        static (string TrackingCode, string Description, decimal Weight, decimal DeliveryFee, DeliveryAddress Destination)
+            ReadShipmentData(params string[] usedCodes)
+        {
+            string trackingCode = ReadText("Tracking Code: ");
+            while (usedCodes.Contains(trackingCode))
+                trackingCode = ReadText("This tracking code is already used, enter another one: ");
+
+            string description = ReadText("Description: ");
+            decimal weight = ReadDecimal("Weight (KG): ");
+            decimal deliveryFee = ReadDecimal("Delivery Fee (EGP): ");
+            string city = ReadText("City: ");
+            string street = ReadText("Street: ");
+            int buildingNumber = ReadInt("Building Number: ");
+
+            DeliveryAddress destination = new DeliveryAddress(city, street, buildingNumber);
+
+            return (trackingCode, description, weight, deliveryFee, destination);
+        }
+
+        //---------------------//
+        // Helper methods to read valid input from the user
+
+        static string ReadText(string message)
+        {
+            string? input;
+            do
+            {
+                Console.Write(message);
+                input = Console.ReadLine();
+            } while (string.IsNullOrWhiteSpace(input));
+
+            return input.Trim();
+        }
+
+        // Returns true for y/Y, false for n/N, and asks again for anything else
+        static bool AskYesNo(string message)
+        {
+            while (true)
+            {
+                Console.Write(message);
+                string? answer = Console.ReadLine()?.Trim();
+
+                if (answer == "y" || answer == "Y")
+                    return true;
+                if (answer == "n" || answer == "N")
+                    return false;
+
+                Console.WriteLine("Invalid choice, please enter Y or N.");
+            }
+        }
+
+        // allowZero = false -> the value must be greater than 0 (Weight, DeliveryFee)
+        // allowZero = true  -> the value must be greater than or equal to 0 (ExtraFee, CustomsFee)
+        static decimal ReadDecimal(string message, bool allowZero = false)
+        {
+            decimal value;
+            Console.Write(message);
+            while (!decimal.TryParse(Console.ReadLine(), out value) || value < 0 || (!allowZero && value == 0))
+            {
+                if (allowZero)
+                    Console.Write("Invalid value, enter a number greater than or equal to 0: ");
+                else
+                    Console.Write("Invalid value, enter a number greater than 0: ");
+            }
+
+            return value;
+        }
+
+        static int ReadInt(string message)
+        {
+            int value;
+            Console.Write(message);
+            while (!int.TryParse(Console.ReadLine(), out value) || value <= 0)
+                Console.Write("Invalid value, enter a whole number greater than 0: ");
+
+            return value;
+        }
+    }
+
+    //---------------------//
+
+    ////DeliveryAddress stays a struct, since it represents a value object (small data with no identity).
+
+    public struct DeliveryAddress
+    {
+        public string City;
+        public string Street;
+        public int BuildingNumber;
+
+        public DeliveryAddress(string city, string street, int buildingNumber)
+        {
+            City = city;
+            Street = street;
+            BuildingNumber = buildingNumber;
+        }
+
+        public string GetFullAddress()
+        {
+            return $"{BuildingNumber} {Street}, {City}";
+        }
+    }
+
+    //---------------------//
+
+
+    public class Shipment
+    {
+        private string trackingCode = "N/A";
+        private string description = "Unknown";
+        private decimal weight = 1;
+        private decimal deliveryFee = 50;
+        private DeliveryAddress destination;
+
+        public string TrackingCode
+        {
+            get { return trackingCode; }
+            private set
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    trackingCode = value;
+            }
+        }
+
+        public string Description
+        {
+            get { return description; }
+            set
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    description = value;
+            }
+        }
+
+        public decimal Weight
+        {
+            get { return weight; }
+            set
+            {
+                if (value > 0)
+                    weight = value;
+            }
+        }
+
+        public decimal DeliveryFee
+        {
+            get { return deliveryFee; }
+            private set
+            {
+                if (value > 0)
+                    deliveryFee = value;
+            }
+        }
+
+        public DeliveryAddress Destination
+        {
+            get { return destination; }
+            set { destination = value; }
+        }
+        public virtual decimal EstimatedCost
+        {
+            get { return DeliveryFee + (Weight * 5); }
+        }
+        protected virtual string ShipmentType
+        {
+            get { return "Shipment"; }
+        }
+
+        public Shipment(string trackingCode)
+            : this(trackingCode, "Unknown", 1, 50, new DeliveryAddress("Unknown", "Unknown", 0))
+        {
+        }
+
+        public Shipment(string trackingCode, string description, decimal weight, decimal deliveryFee, DeliveryAddress destination)
+        {
+
+            TrackingCode = trackingCode;
+            Description = description;
+            Weight = weight;
+            DeliveryFee = deliveryFee;
+            Destination = destination;
+        }
+
+        public void UpdateDeliveryFee(decimal newFee)
+        {
+            if (newFee > 0)
+                DeliveryFee = newFee;
+        }
+
+        public void PrintShipment()
+        {
+            Console.WriteLine(ShipmentType);
+            Console.WriteLine();
+            PrintLine("Tracking Code", TrackingCode);
+            PrintLine("Description", Description);
+            PrintLine("Weight", $"{Weight} KG");
+            PrintLine("Delivery Fee", $"{DeliveryFee} EGP");
+            PrintLine("Destination", Destination.GetFullAddress());
+            PrintExtraDetails();
+            PrintLine("Estimated Cost", $"{EstimatedCost} EGP");
+        }
+
+        protected virtual void PrintExtraDetails()
+        {
+        }
+        protected static void PrintLine(string label, object value)
+        {
+            Console.WriteLine($"{label,-19} : {value}");
+        }
+    }
+
+    public class StandardShipment : Shipment
+    {
+        public StandardShipment(string trackingCode, string description, decimal weight, decimal deliveryFee, DeliveryAddress destination)
+            : base(trackingCode, description, weight, deliveryFee, destination)
+        {
+        }
+
+        protected override string ShipmentType
+        {
+            get { return "Standard Shipment"; }
+        }
+    }
+
+
+    public class ExpressShipment : Shipment
+    {
+        private decimal extraFee = 0;
+
+        public decimal ExtraFee
+        {
+            get { return extraFee; }
+            set
+            {
+                if (value >= 0)
+                    extraFee = value;
+            }
+        }
+
+        public override decimal EstimatedCost
+        {
+            get { return base.EstimatedCost + ExtraFee; }
+        }
+
+        protected override string ShipmentType
+        {
+            get { return "Express Shipment"; }
+        }
+
+        public ExpressShipment(string trackingCode, string description, decimal weight, decimal deliveryFee, DeliveryAddress destination, decimal extraFee)
+            : base(trackingCode, description, weight, deliveryFee, destination)
+        {
+            ExtraFee = extraFee;
+        }
+
+        protected override void PrintExtraDetails()
+        {
+            PrintLine("Extra Fee", $"{ExtraFee} EGP");
+        }
+    }
+
+    public class InternationalShipment : Shipment
+    {
+        private string destinationCountry = "Unknown";
+        private decimal customsFee = 0;
+
+        public string DestinationCountry
+        {
+            get { return destinationCountry; }
+            set
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    destinationCountry = value;
+            }
+        }
+
+        public decimal CustomsFee
+        {
+            get { return customsFee; }
+            set
+            {
+                if (value >= 0)
+                    customsFee = value;
+            }
+        }
+
+        public override decimal EstimatedCost
+        {
+            get { return base.EstimatedCost + CustomsFee; }
+        }
+
+        protected override string ShipmentType
+        {
+            get { return "International Shipment"; }
+        }
+
+        public InternationalShipment(string trackingCode, string description, decimal weight, decimal deliveryFee, DeliveryAddress destination,
+                                     string destinationCountry, decimal customsFee)
+            : base(trackingCode, description, weight, deliveryFee, destination)
+        {
+            DestinationCountry = destinationCountry;
+            CustomsFee = customsFee;
+        }
+
+        protected override void PrintExtraDetails()
+        {
+            PrintLine("Destination Country", DestinationCountry);
+            PrintLine("Customs Fee", $"{CustomsFee} EGP");
+        }
+    }
+    public class DeliveryCenter
+    {
+        private string centerName = "Unknown Center";
+        private Shipment?[] shipments = new Shipment?[20];
+
+        public string CenterName
+        {
+            get { return centerName; }
+            set
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    centerName = value;
+            }
+        }
+        public DeliveryCenter()
+            : this("Unknown Center")
+        {
+        }
+
+        public DeliveryCenter(string centerName)
+        {
+            CenterName = centerName;
+        }
+        public Shipment? this[int index]
+        {
+            get
+            {
+                if (index >= 0 && index < shipments.Length)
+                    return shipments[index];
+
+                return null;
+            }
+            set
+            {
+                if (index >= 0 && index < shipments.Length)
+                    shipments[index] = value;
+            }
+        }
+
+        public Shipment? this[string trackingCode]
+        {
+            get
+            {
+                for (int i = 0; i < shipments.Length; i++)
+                {
+                    Shipment? current = shipments[i];
+                    if (current != null && current.TrackingCode == trackingCode)
+                        return current;
+                }
+
+                return null;
+            }
+        }
+        public bool AddShipment(Shipment shipment)
+        {
+            for (int i = 0; i < shipments.Length; i++)
+            {
+                if (shipments[i] == null)
+                {
+                    shipments[i] = shipment;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool RemoveShipment(string trackingCode)
+        {
+            for (int i = 0; i < shipments.Length; i++)
+            {
+                Shipment? current = shipments[i];
+                if (current != null && current.TrackingCode == trackingCode)
+                {
+
+                    for (int j = i; j < shipments.Length - 1; j++)
+                        shipments[j] = shipments[j + 1];
+
+                    shipments[shipments.Length - 1] = null;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public void PrintAllShipments()
+        {
+            PrintAllShipments($"Delivery Center : {CenterName}");
+        }
+
+        public void PrintAllShipments(string title)
+        {
+            Console.WriteLine();
+            Console.WriteLine(new string('=', 40));
+            Console.WriteLine(title);
+            Console.WriteLine(new string('=', 40));
+
+            int printed = 0;
+
+            for (int i = 0; i < shipments.Length; i++)
+            {
+                Shipment? shipment = shipments[i];
+                if (shipment == null)
+                    continue;
+
+                if (printed > 0)
+                {
+                    Console.WriteLine();
+                    Console.WriteLine(new string('-', 40));
+                    Console.WriteLine();
+                }
+
+                shipment.PrintShipment();
+                printed++;
+            }
+
+            if (printed == 0)
+                Console.WriteLine("No shipments in the delivery center.");
+        }
     }
 }
+#endregion
